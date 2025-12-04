@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>今天吃什麼？(Bootstrap 版)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        /* 自定義樣式區：Bootstrap 做不到的轉盤特效放這裡 */
+        body {
+            background-color: #f8f9fa; /* 淺灰背景 */
+        }
+
+        /* 轉盤外框，維持正方形與相對定位 */
+        .wheel-container {
+            position: relative;
+            width: 300px;
+            height: 300px;
+            margin: 0 auto; /* 水平置中 */
+        }
+
+        /* Canvas 轉盤本體 */
+        #wheelCanvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+            transition: transform 4s cubic-bezier(0.17, 0.67, 0.12, 0.99);
+        }
+
+        /* 指針 (純 CSS 畫三角形) */
+        .pointer {
+            position: absolute;
+            top: -25px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 20px solid transparent;
+            border-right: 20px solid transparent;
+            border-top: 40px solid #dc3545; /* Bootstrap 的 danger 紅色 */
+            z-index: 10;
+            filter: drop-shadow(0 2px 2px rgba(0,0,0,0.2));
+        }
+
+        /* 讓選項標籤看起來像圓形按鈕 */
+        .food-badge {
+            font-size: 1rem;
+            transition: all 0.2s;
+        }
+        .food-badge:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body class="d-flex flex-column min-vh-100 justify-content-center align-items-center py-5">
+
+    <div class="container text-center" style="max-width: 600px;">
+        
+        <h1 class="display-5 fw-bold mb-4 text-dark">今天吃什麼？</h1>
+
+        <div class="wheel-wrapper mb-5">
+            <div class="wheel-container">
+                <div class="pointer"></div>
+                <canvas id="wheelCanvas" width="500" height="500"></canvas>
+            </div>
+        </div>
+
+        <div class="mb-4" style="height: 50px;">
+            <h2 id="result" class="text-danger fw-bold">準備旋轉...</h2>
+        </div>
+
+        <div class="d-grid gap-2 col-8 mx-auto mb-4">
+            <button id="spinBtn" class="btn btn-danger btn-lg rounded-pill shadow-sm py-3 fw-bold">
+                <i class="bi bi-arrow-repeat"></i> 開始轉動！
+            </button>
+        </div>
+
+        <div class="input-group mb-4 shadow-sm">
+            <input type="text" id="newItem" class="form-control form-control-lg" placeholder="輸入想吃的食物..." onkeypress="handleEnter(event)">
+            <button class="btn btn-success" type="button" id="addBtn" onclick="addItem()">新增</button>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-body bg-white rounded">
+                <h5 class="card-title text-muted mb-3">目前的選項</h5>
+                <div id="itemList" class="d-flex flex-wrap justify-content-center gap-2">
+                    </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        // --- 核心邏輯 (與之前相同，但配合 Bootstrap 調整了渲染方式) ---
+
+        let items = ['拉麵', '火鍋', '義大利麵', '滷肉飯', '麥當勞', '壽司', '牛排', '水餃'];
+        
+        // 顏色庫：使用比較柔和的現代配色
+        const colors = [
+            '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', 
+            '#98D8C8', '#F7DC6F', '#BB8FCE', '#F1948A'
+        ];
+
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spinBtn');
+        const resultDiv = document.getElementById('result');
+        const itemList = document.getElementById('itemList');
+        const newItemInput = document.getElementById('newItem');
+
+        let currentRotation = 0;
+        let isSpinning = false;
+
+        function init() {
+            drawWheel();
+            renderList();
+        }
+
+        function drawWheel() {
+            const numItems = items.length;
+            const arcSize = (2 * Math.PI) / numItems;
+            const radius = canvas.width / 2;
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            items.forEach((item, index) => {
+                const angle = index * arcSize;
+                
+                // 畫扇形
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, angle, angle + arcSize);
+                ctx.fillStyle = colors[index % colors.length];
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "#ffffff"; // 白色分隔線
+                ctx.stroke();
+
+                // 畫文字
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(angle + arcSize / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#fff";
+                ctx.font = "bold 28px Microsoft JhengHei, Arial"; // 加大字體
+                ctx.fillText(item, radius - 30, 10);
+                ctx.restore();
+            });
+        }
+
+        spinBtn.addEventListener('click', () => {
+            if (isSpinning || items.length < 2) {
+                if(items.length < 2) alert("至少需要兩個選項才能轉喔！");
+                return;
+            }
+
+            isSpinning = true;
+            resultDiv.innerText = "轉動中...";
+            spinBtn.disabled = true;
+            spinBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> 轉動中...'; // Bootstrap loading 效果
+
+            const randomDegree = Math.floor(Math.random() * 360);
+            const extraSpins = 360 * 5; 
+            const totalDegree = currentRotation + extraSpins + randomDegree;
+
+            canvas.style.transform = `rotate(-${totalDegree}deg)`;
+
+            setTimeout(() => {
+                isSpinning = false;
+                spinBtn.disabled = false;
+                spinBtn.innerHTML = '再轉一次！';
+                currentRotation = totalDegree;
+                calculateWinner(totalDegree);
+            }, 4000);
+        });
+
+        function calculateWinner(totalDegree) {
+            const numItems = items.length;
+            const segmentAngle = 360 / numItems;
+            
+            // 修正角度計算 (加上 270 度偏移)
+            const effectiveAngle = (totalDegree + 270) % 360;
+            const index = Math.floor(effectiveAngle / segmentAngle) % numItems;
+
+            const winner = items[index];
+            resultDiv.innerHTML = `🎉 今天就吃：<span class="text-success">${winner}</span>！`;
+        }
+
+        // 使用 Bootstrap Badge 渲染列表
+        function renderList() {
+            itemList.innerHTML = '';
+            items.forEach((item, index) => {
+                const div = document.createElement('div');
+                // 使用 Bootstrap 的 badge 樣式，加上陰影和圓角
+                div.className = 'badge bg-white text-dark border shadow-sm p-2 px-3 d-flex align-items-center gap-2 food-badge rounded-pill';
+                div.innerHTML = `
+                    <span class="fs-6">${item}</span>
+                    <button type="button" class="btn-close btn-close-sm" aria-label="Close" onclick="removeItem(${index})"></button>
+                `;
+                itemList.appendChild(div);
+            });
+        }
+
+        function addItem() {
+            const val = newItemInput.value.trim();
+            if (val) {
+                items.push(val);
+                newItemInput.value = '';
+                drawWheel();
+                renderList();
+            }
+        }
+
+        function removeItem(index) {
+            if (items.length <= 2) {
+                alert("至少要保留兩個選項喔！");
+                return;
+            }
+            items.splice(index, 1);
+            drawWheel();
+            renderList();
+        }
+
+        function handleEnter(e) {
+            if (e.key === 'Enter') addItem();
+        }
+
+        // 啟動
+        init();
+        window.onresize = drawWheel;
+
+    </script>
+</body>
+</html>
